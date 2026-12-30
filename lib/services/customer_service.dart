@@ -1,3 +1,5 @@
+import '../config/api_config.dart';
+import '../data/dummy_mitra.dart';
 import '../models/customer.dart';
 import '../models/mitra.dart';
 import 'api_client.dart';
@@ -25,11 +27,17 @@ class MitraPage {
 /// Endpoint `/api/v1/customer` (+ daftar mitra untuk beranda).
 /// Semua lewat [AuthService.authorized].
 class CustomerService {
-  CustomerService({AuthService? auth})
+  CustomerService({
+    AuthService? auth,
+    this.useDummyMitra = ApiConfig.useDummyMitra,
+  })
     : _auth = auth ?? AuthService.instance,
       _users = UserService(auth: auth ?? AuthService.instance);
 
   static CustomerService instance = CustomerService();
+
+  /// `true` = [listMitra] memakai [dummyMitra], bukan server.
+  final bool useDummyMitra;
 
   final AuthService _auth;
   final UserService _users;
@@ -144,6 +152,12 @@ class CustomerService {
 
   /// Daftar mitra untuk beranda (`GET /api/v1/mitra`, Limit & Offset).
   Future<MitraPage> listMitra({int limit = 10, int offset = 0}) async {
+    if (useDummyMitra) {
+      return MitraPage(
+        dummyMitra.skip(offset).take(limit).toList(),
+        hasMore: offset + limit < dummyMitra.length,
+      );
+    }
     final res = await _auth.authorized(
       'GET',
       '/api/v1/mitra',

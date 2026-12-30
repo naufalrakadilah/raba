@@ -5,21 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import 'api_client.dart';
 
-/// Jenis akun di aplikasi ini. Ditentukan dari `roles` saat sign in.
-enum AppRole { mitra, pelanggan }
-
-extension AppRoleInfo on AppRole {
-  int get roleId => switch (this) {
-    AppRole.mitra => ApiConfig.mitraRoleId,
-    AppRole.pelanggan => ApiConfig.pelangganRoleId,
-  };
-
-  String get label => switch (this) {
-    AppRole.mitra => 'Mitra',
-    AppRole.pelanggan => 'Pelanggan',
-  };
-}
-
 class AssignedRole {
   const AssignedRole({this.idUserAssignment, this.idUserRole, this.userRole});
 
@@ -51,7 +36,6 @@ class AuthSession {
     this.fullName,
     this.roles = const [],
     this.idUser,
-    this.idMitra,
     this.idCustomer,
   });
 
@@ -64,26 +48,17 @@ class AuthSession {
   final String? fullName;
   final List<AssignedRole> roles;
 
-  /// Diisi setelah Cek Data Mitra (tidak ada di balasan login).
+  /// Diisi setelah Cek Data Pelanggan (tidak ada di balasan login).
   final int? idUser;
-  final int? idMitra;
   final int? idCustomer;
 
-  /// Akun punya peran Mitra: dikenali dari ID peran Mitra atau namanya.
+  /// Akun punya peran Mitra. Hanya dipakai untuk pesan penolakan di [signIn].
   bool get isMitra => _hasRole(ApiConfig.mitraRoleId, 'mitra');
 
   /// Akun punya peran Pelanggan (customer).
   bool get isPelanggan =>
       _hasRole(ApiConfig.pelangganRoleId, 'pelanggan') ||
       _hasRole(-1, 'customer');
-
-  /// Alur yang dibuka setelah login. Mitra didahulukan bila akun punya
-  /// kedua peran. `null` = bukan mitra maupun pelanggan.
-  AppRole? get appRole => isMitra
-      ? AppRole.mitra
-      : isPelanggan
-      ? AppRole.pelanggan
-      : null;
 
   bool _hasRole(int id, String name) => roles.any(
     (r) =>
@@ -97,7 +72,7 @@ class AuthSession {
     return DateTime.now().isAfter(exp.subtract(const Duration(seconds: 30)));
   }
 
-  AuthSession copyWith({int? idUser, int? idMitra, int? idCustomer}) =>
+  AuthSession copyWith({int? idUser, int? idCustomer}) =>
       AuthSession(
         accessToken: accessToken,
         refreshToken: refreshToken,
@@ -108,7 +83,6 @@ class AuthSession {
         fullName: fullName,
         roles: roles,
         idUser: idUser ?? this.idUser,
-        idMitra: idMitra ?? this.idMitra,
         idCustomer: idCustomer ?? this.idCustomer,
       );
 
@@ -129,7 +103,6 @@ class AuthSession {
       fullName: fullName,
       roles: roles,
       idUser: idUser,
-      idMitra: idMitra,
       idCustomer: idCustomer,
     );
   }
@@ -153,7 +126,6 @@ class AuthSession {
           if (r is Map<String, dynamic>) AssignedRole.fromJson(r),
       ],
       idUser: asInt(j['id_user']),
-      idMitra: asInt(j['id_mitra']),
       idCustomer: asInt(j['id_customer']),
     );
   }
@@ -168,7 +140,6 @@ class AuthSession {
     'full_name': fullName,
     'roles': roles.map((r) => r.toJson()).toList(),
     'id_user': idUser,
-    'id_mitra': idMitra,
     'id_customer': idCustomer,
   };
 }
@@ -217,8 +188,8 @@ class AuthService {
     return _session;
   }
 
-  /// Masuk sebagai mitra atau pelanggan. Akun tanpa salah satu peran itu
-  /// ditolak dan tidak disimpan.
+  /// Masuk sebagai pelanggan. Akun tanpa peran pelanggan ditolak dan
+  /// tidak disimpan.
   Future<AuthSession> signIn({
     required String email,
     required String password,
@@ -238,20 +209,21 @@ class AuthService {
     } on FormatException {
       throw const AuthException('Balasan server tidak dikenali');
     }
-    if (session.appRole == null) {
-      throw const AuthException(
-        'Akun ini bukan akun mitra atau pelanggan, jadi tidak bisa masuk '
-        'di aplikasi ini.',
+    if (!session.isPelanggan) {
+      throw AuthException(
+        session.isMitra
+            ? 'Akun ini terdaftar sebagai mitra. Aplikasi ini khusus pelanggan.'
+            : 'Akun ini bukan akun pelanggan, jadi tidak bisa masuk di '
+                  'aplikasi ini.',
       );
     }
     await _save(session);
     return session;
   }
 
-  /// Pendaftaran akun. id_user_role diisi aplikasi dari [role],
-  /// bukan diketik pengguna.
+  /// Pendaftaran akun pelanggan. id_user_role diisi aplikasi, bukan
+  /// diketik pengguna.
   Future<void> signUp({
-    required AppRole role,
     required String fullName,
     required String email,
     required String password,
@@ -263,15 +235,15 @@ class AuthService {
           'email': email.trim(),
           'full_name': fullName.trim(),
           'master_password': password,
-          'id_user_role': role.roleId,
+          'id_user_role': ApiConfig.pelangganRoleId,
         },
       );
     } on ApiException catch (e) {
       throw AuthException(switch (e.statusCode) {
         409 => 'Email sudah terdaftar. Silakan masuk.',
         400 when (e.message ?? '').contains('id_user_role') =>
-          'Pendaftaran sebagai ${role.label.toLowerCase()} belum bisa: '
-              'server menolak ID peran ${role.roleId}. Hubungi admin.',
+          'Pendaftaran sebagai pelanggan belum bisa: server menolak ID '
+              'peran ${ApiConfig.pelangganRoleId}. Hubungi admin.',
         400 => 'Data pendaftaran tidak valid. Periksa kembali isian Anda.',
         _ => e.friendlyMessage,
       });
@@ -363,13 +335,11 @@ class AuthService {
     }
   }
 
-  /// Simpan id_user, id mitra, dan id customer hasil pengecekan data.
-  Future<void> saveIds({int? idUser, int? idMitra, int? idCustomer}) async {
+  /// Simpan id_user dan id customer hasil pengecekan data.
+  Future<void> saveIds({int? idUser, int? idCustomer}) async {
     final s = _session;
     if (s == null) return;
-    await _save(
-      s.copyWith(idUser: idUser, idMitra: idMitra, idCustomer: idCustomer),
-    );
+    await _save(s.copyWith(idUser: idUser, idCustomer: idCustomer));
   }
 
   /// Hapus seluruh data sesi di penyimpanan lokal.

@@ -8,8 +8,8 @@ import 'package:http/testing.dart';
 import 'package:raba/main.dart';
 import 'package:raba/services/api_client.dart';
 import 'package:raba/services/auth_service.dart';
+import 'package:raba/services/booking_service.dart';
 import 'package:raba/services/customer_service.dart';
-import 'package:raba/services/mitra_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 http.Response _json(int status, Object body) => http.Response(
@@ -18,11 +18,10 @@ http.Response _json(int status, Object body) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
-/// Server palsu: [mitra] null = belum ada data mitra (404).
+/// Server palsu: [customer] null = belum ada data pelanggan (404).
 void _fakeServer({
-  Map<String, dynamic>? mitra,
   Map<String, dynamic>? customer,
-  int roleId = 21,
+  int roleId = 20,
   List<String>? log,
 }) {
   final auth = AuthService(
@@ -59,8 +58,6 @@ void _fakeServer({
               'nama_lengkap': 'Zahran',
               'no_hp': '081234567890',
             });
-          case '/api/v1/mitra/get-by-user-id':
-            return mitra == null ? _json(404, {}) : _json(200, mitra);
           case '/api/v1/mitra' when req.method == 'GET':
             return _json(200, {
               'data': [
@@ -70,16 +67,18 @@ void _fakeServer({
                   'nama_lengkap': 'Siti Aminah',
                   'rating_rata_rata': 4.5,
                   'tarif_per_jam': 150000,
+                  'jenis_kelamin': 'P',
+                  'bio': 'Terapis pijat refleksi',
+                  'latitude': '-6.210000',
+                  'longitude': '106.816666',
+                },
+                {
+                  'id': 2,
+                  'id_user': 3,
+                  'nama_lengkap': 'Arya',
+                  'jenis_kelamin': 'L',
                 },
               ],
-            });
-          case '/api/v1/mitra':
-            return _json(201, {
-              'id': 7,
-              'id_user': 12,
-              'kode_mitra': 'MTR00007',
-              'nama_lengkap': 'Zahran',
-              'status_verifikasi': 'pending',
             });
         }
         return _json(404, {});
@@ -87,11 +86,14 @@ void _fakeServer({
     ),
   );
   AuthService.instance = auth;
-  MitraService.instance = MitraService(auth: auth);
-  CustomerService.instance = CustomerService(auth: auth);
+  CustomerService.instance = CustomerService(auth: auth, useDummyMitra: false);
 }
 
 Future<void> _login(WidgetTester tester) async {
+  // Ukuran HP, supaya seluruh beranda terbentuk.
+  tester.view.physicalSize = const Size(480, 1100);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpWidget(const RabaApp());
   await tester.pumpAndSettle();
   await tester.enterText(
@@ -105,6 +107,31 @@ Future<void> _login(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('beranda muat di HP kecil dengan teks diperbesar', (
+    tester,
+  ) async {
+    _fakeServer(
+      customer: {
+        'id': 3,
+        'id_user': 12,
+        'nama_lengkap': 'Zahran Akbar',
+        'no_hp': '081234567890',
+        'alamat_domisili': 'Jl. Melati Raya Blok C No. 12, Kebon Jeruk',
+        'latitude': '-6.2',
+        'longitude': '106.8',
+      },
+    );
+    await _login(tester);
+    tester.view.physicalSize = const Size(360, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    // Overflow otomatis menggagalkan tes.
+    await tester.tap(find.text('Akun'));
+    await tester.pumpAndSettle();
+    expect(find.text('Keluar'), findsOneWidget);
+  });
+
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -133,21 +160,53 @@ void main() {
         'no_hp': '081234567890',
         'alamat_domisili': 'Jl. Melati No. 1',
         'total_pesanan_selesai': 2,
+        'latitude': '-6.200000',
+        'longitude': '106.816666',
       },
     );
     await _login(tester);
 
     expect(find.textContaining('Zahran Akbar'), findsOneWidget);
-    expect(find.text('Kode pelanggan: CST00003'), findsOneWidget);
-    expect(find.text('081234567890'), findsOneWidget);
     expect(find.text('Jl. Melati No. 1'), findsOneWidget);
     expect(find.text('Siti Aminah'), findsOneWidget);
     expect(find.text('4.5 dari 5'), findsOneWidget);
     expect(find.text('Rp150.000 per jam'), findsOneWidget);
-    expect(find.text('Atur Lokasi Saya'), findsOneWidget);
+    expect(find.text('1,1 km'), findsOneWidget);
+    expect(find.text('Atur lokasi'), findsOneWidget);
+
+    // Kartu Akun: nomor HP tersembunyi sampai diminta.
+    await tester.tap(find.text('Akun'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kode pelanggan CST00003'), findsOneWidget);
+    expect(find.text('081234567890'), findsNothing);
+    await tester.tap(find.byTooltip('Tampilkan nomor HP'));
+    await tester.pumpAndSettle();
+    expect(find.text('081234567890'), findsOneWidget);
+
+    // Kartu mitra membuka profilnya.
+    await tester.ensureVisible(find.text('Siti Aminah'));
+    await tester.tap(find.text('Siti Aminah'));
+    await tester.pumpAndSettle();
+    expect(find.text('Terapis pijat refleksi'), findsOneWidget);
+    expect(find.text('Pesan'), findsOneWidget);
+    await tester.tapAt(const Offset(240, 20)); // di luar lembar
+    await tester.pumpAndSettle();
+
+    // Tab Mitra + saringan jenis kelamin.
+    await tester.tap(find.text('Cari mitra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih mitra pijat'), findsOneWidget);
+    expect(find.text('Siti Aminah'), findsOneWidget);
+    await tester.ensureVisible(find.text('Laki-laki'));
+    await tester.tap(find.text('Laki-laki'));
+    await tester.pumpAndSettle();
+    expect(find.text('Arya'), findsOneWidget);
+    expect(find.text('Siti Aminah'), findsNothing);
 
     // Halaman profil memeriksa ulang data ke server.
-    await tester.tap(find.text('Profil'));
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profil saya'));
     await tester.pumpAndSettle();
     expect(find.text('Profil saya'), findsOneWidget);
     expect(
@@ -158,9 +217,7 @@ void main() {
     expect(find.text('Belum diisi'), findsWidgets); // bio kosong
     await tester.scrollUntilVisible(find.text('Jl. Melati No. 1'), 200);
     expect(find.text('Jl. Melati No. 1'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
+    await tester.scrollUntilVisible(find.text('Keluar'), 200);
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
     expect(find.text('Masuk'), findsOneWidget);
@@ -175,58 +232,6 @@ void main() {
     await _login(tester);
 
     expect(find.text('Lengkapi data pelanggan'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Lengkapi data pelanggan'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextFormField).at(2), '081234567890');
-    await tester.ensureVisible(find.text('Laki-laki'));
-    await tester.tap(find.text('Laki-laki'));
-    await tester.ensureVisible(find.text('Simpan data'));
-    await tester.tap(find.text('Simpan data'));
-    await tester.pumpAndSettle();
-
-    expect(log, contains('POST /api/v1/customer'));
-    expect(find.text('Kode pelanggan: CST00003'), findsOneWidget);
-  });
-
-  testWidgets('data mitra ada -> halaman utama, keluar -> login', (
-    tester,
-  ) async {
-    _fakeServer(
-      mitra: {
-        'id': 7,
-        'id_user': 12,
-        'kode_mitra': 'MTR00007',
-        'nama_lengkap': 'Zahran Akbar',
-        'status_verifikasi': 'pending',
-        'status_ketersediaan': 'tersedia',
-        'rating_rata_rata': 4.8,
-        'total_pesanan_selesai': 5,
-      },
-    );
-    await _login(tester);
-
-    expect(find.textContaining('Zahran Akbar'), findsOneWidget);
-    expect(find.text('Kode mitra: MTR00007'), findsOneWidget);
-    expect(find.textContaining('menunggu verifikasi admin'), findsOneWidget);
-    expect(find.text('4.8 / 5'), findsOneWidget);
-
-    await tester.scrollUntilVisible(find.text('Keluar'), 200);
-    await tester.tap(find.text('Keluar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Masuk'), findsOneWidget);
-    expect(AuthService.instance.session, isNull);
-  });
-
-  testWidgets('data mitra belum ada -> form lengkapi data -> halaman utama', (
-    tester,
-  ) async {
-    final log = <String>[];
-    _fakeServer(log: log);
-    await _login(tester);
-
-    expect(find.text('Lengkapi data mitra'), findsOneWidget);
     // Nama & email terisi dari login.
     expect(find.text('Zahran'), findsOneWidget);
     expect(find.text('zahran@example.com'), findsOneWidget);
@@ -234,17 +239,127 @@ void main() {
     // Tombol kembali tidak membawa ke halaman utama.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Lengkapi data mitra'), findsOneWidget);
+    expect(find.text('Lengkapi data pelanggan'), findsOneWidget);
 
     await tester.enterText(find.byType(TextFormField).at(2), '08123abc4567890');
     expect(find.text('081234567890'), findsOneWidget); // hanya angka
-    await tester.ensureVisible(find.text('Perempuan'));
-    await tester.tap(find.text('Perempuan'));
+    await tester.ensureVisible(find.text('Laki-laki'));
+    await tester.tap(find.text('Laki-laki'));
+    // Tunggu notifikasi dari tombol kembali hilang; ia menutupi tombol.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
     await tester.ensureVisible(find.text('Simpan data'));
     await tester.tap(find.text('Simpan data'));
     await tester.pumpAndSettle();
 
-    expect(log, contains('POST /api/v1/mitra'));
-    expect(find.text('Kode mitra: MTR00007'), findsOneWidget);
+    expect(log, contains('POST /api/v1/customer'));
+    expect(find.text('Mitra untuk Anda'), findsOneWidget);
+    // Lokasi belum ada: pelanggan diajak mengaturnya, jarak tidak ditebak.
+    expect(find.text('Lokasi belum diatur'), findsOneWidget);
+    expect(find.textContaining(' km'), findsNothing);
+  });
+
+  const customer = {
+    'id': 3,
+    'id_user': 12,
+    'nama_lengkap': 'Zahran Akbar',
+    'alamat_domisili': 'Jl. Melati No. 1',
+  };
+
+  testWidgets('booking: pesan -> ringkasan -> tersimpan -> batal', (
+    tester,
+  ) async {
+    _fakeServer(customer: customer);
+    await _login(tester);
+    await tester.tap(find.text('Siti Aminah'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pesan'));
+    await tester.pumpAndSettle();
+
+    // Jam wajib dipilih.
+    await tester.tap(find.text('Lihat ringkasan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih salah satu jam'), findsOneWidget);
+    expect(find.text('Ringkasan pesanan'), findsNothing);
+
+    await tester.tap(find.text('1,5 jam'));
+    await tester.tap(find.text('Besok'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('14.00'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp225.000'), findsOneWidget);
+    await tester.tap(find.text('Lihat ringkasan'));
+    await tester.pumpAndSettle();
+    expect(find.text('1,5 jam × Rp150.000 = Rp225.000'), findsOneWidget);
+    await tester.tap(find.text('Pesan sekarang'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pesanan saya'), findsOneWidget);
+    expect(find.text('Menunggu konfirmasi'), findsOneWidget);
+    expect(find.text('Siti Aminah, 1,5 jam'), findsOneWidget);
+    final saved = (await BookingService.instance.list(12)).single;
+    expect(saved.jadwal.hour, 14);
+    expect(saved.alamat, 'Jl. Melati No. 1');
+
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pesanan berikutnya'), findsOneWidget);
+
+    await tester.tap(find.text('Pesanan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Batalkan pesanan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ya, batalkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(find.text('Batalkan pesanan'), findsNothing);
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pesanan berikutnya'), findsNothing);
+  });
+
+  testWidgets('mitra tanpa tarif tidak bisa dipesan', (tester) async {
+    _fakeServer(customer: customer);
+    await _login(tester);
+    await tester.tap(find.text('Arya'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tarif belum diatur'), findsOneWidget);
+    expect(find.text('Pesan'), findsNothing);
+  });
+
+  testWidgets('form pesanan muat di HP kecil dengan teks diperbesar', (
+    tester,
+  ) async {
+    _fakeServer(customer: customer);
+    await _login(tester);
+    tester.view.physicalSize = const Size(360, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Siti Aminah'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Siti Aminah'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Pesan'));
+    await tester.tap(find.text('Pesan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lihat ringkasan'), findsOneWidget);
+  });
+
+  testWidgets('akun mitra saja -> ditolak, tetap di login', (tester) async {
+    final log = <String>[];
+    _fakeServer(roleId: 21, log: log);
+    await _login(tester);
+
+    expect(find.textContaining('terdaftar sebagai mitra'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
+    expect(find.text('Daftar sebagai mitra'), findsNothing);
+    expect(AuthService.instance.session, isNull);
+    expect(log, ['POST /api/v1/auth/signin']);
   });
 }

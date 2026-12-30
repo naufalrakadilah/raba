@@ -33,9 +33,8 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
-    final AuthSession session;
     try {
-      session = await AuthService.instance.signIn(
+      await AuthService.instance.signIn(
         email: _email.text,
         password: _password.text,
       );
@@ -47,19 +46,17 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (!mounted) return;
-    // Berhasil: lanjut ke Cek Data Mitra / Pelanggan sesuai peran akun,
-    // dan buang tumpukan halaman supaya kembali tidak membuka login lagi.
+    // Berhasil: lanjut ke Cek Data Pelanggan, dan buang tumpukan halaman
+    // supaya kembali tidak membuka login lagi.
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => ProfileGateScreen(role: session.appRole!),
-      ),
+      MaterialPageRoute(builder: (_) => const ProfileGateScreen()),
       (_) => false,
     );
   }
 
-  void _goToRegister(AppRole role) {
+  void _goToRegister() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => RegisterScreen(role: role)),
+      MaterialPageRoute(builder: (_) => const RegisterScreen()),
     );
   }
 
@@ -152,13 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         AuthSwitchRow(
                           question: 'Belum punya akun?',
                           action: 'Daftar sekarang',
-                          onTap: () => _goToRegister(AppRole.pelanggan),
-                        ),
-                        const SizedBox(height: 8),
-                        AuthSwitchRow(
-                          question: 'Ingin jadi mitra?',
-                          action: 'Daftar sebagai mitra',
-                          onTap: () => _goToRegister(AppRole.mitra),
+                          onTap: _goToRegister,
                         ),
                         const Spacer(),
                         const SizedBox(height: 40),

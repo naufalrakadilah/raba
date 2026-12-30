@@ -165,12 +165,12 @@ class InfoRow extends StatelessWidget {
                 style: TextStyle(fontSize: 15, color: labelColor),
               ),
             ),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: valueColor,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: AppTheme.inter(15, FontWeight.w600, color: valueColor),
               ),
             ),
           ],
@@ -234,6 +234,51 @@ class OutlineActionButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pilihan berbentuk pil, mis. saringan atau jam.
+class ChoicePill extends StatelessWidget {
+  const ChoicePill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? AppColors.deepTeal : AppColors.white,
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: selected ? AppColors.deepTeal : AppColors.tealBorder,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            child: Text(
+              label,
+              style: AppTheme.inter(
+                15,
+                FontWeight.w600,
+                color: selected ? AppColors.white : AppColors.deepTeal,
+              ),
+            ),
+          ),
         ),
       ),
     );

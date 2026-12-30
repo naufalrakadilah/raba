@@ -29,8 +29,8 @@ class LocationService {
     }
     if (permission == LocationPermission.denied) {
       throw const LocationException(
-        'Izin lokasi ditolak. Lokasi dibutuhkan agar pelanggan di sekitar '
-        'dapat menemukan Anda.',
+        'Izin lokasi ditolak. Lokasi dibutuhkan agar mitra tahu ke mana '
+        'harus datang.',
       );
     }
     if (permission == LocationPermission.deniedForever) {

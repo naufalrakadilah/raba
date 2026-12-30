@@ -65,7 +65,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
         // 404: data customer tidak ada lagi di server -> wajib dilengkapi.
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
-            builder: (_) => const ProfileGateScreen(role: AppRole.pelanggan),
+            builder: (_) => const ProfileGateScreen(),
           ),
           (_) => false,
         );

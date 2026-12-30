@@ -6,7 +6,6 @@ import 'package:http/testing.dart';
 import 'package:raba/services/api_client.dart';
 import 'package:raba/services/auth_service.dart';
 import 'package:raba/services/customer_service.dart';
-import 'package:raba/services/mitra_service.dart';
 import 'package:raba/services/user_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,7 +25,10 @@ http.Response _json(int status, Object body) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
-Map<String, dynamic> _signInBody({int roleId = 21, String role = 'Mitra'}) => {
+Map<String, dynamic> _signInBody({
+  int roleId = 20,
+  String role = 'Pelanggan',
+}) => {
   'access_token': 'acc',
   'refresh_token': 'ref',
   'access_token_expires_at': DateTime.now()
@@ -37,17 +39,6 @@ Map<String, dynamic> _signInBody({int roleId = 21, String role = 'Mitra'}) => {
   'roles': [
     {'id_user_assignment': 1, 'id_user_role': roleId, 'user_role': role},
   ],
-};
-
-Map<String, dynamic> _mitraJson() => {
-  'id': 7,
-  'id_user': 12,
-  'kode_mitra': 'MTR00007',
-  'nama_lengkap': 'Siti Aminah',
-  'status_verifikasi': 'pending',
-  'status_ketersediaan': 'tersedia',
-  'rating_rata_rata': 4.5,
-  'total_pesanan_selesai': 3,
 };
 
 void main() {
@@ -68,20 +59,54 @@ void main() {
         'email': 'siti@x.com',
         'master_password': 'p',
       });
-      expect(s.isMitra, isTrue);
+      expect(s.isPelanggan, isTrue);
       expect(auth.session, isNotNull);
     });
 
-    test('akun pelanggan (20) diterima dengan alur pelanggan', () async {
+    test('peran pelanggan dikenali dari ID 20 walau namanya lain', () async {
       final auth = _service(
-        (_) async => _json(200, _signInBody(roleId: 20, role: 'Pelanggan')),
+        (_) async => _json(200, _signInBody(roleId: 20, role: 'Client')),
       );
       final s = await auth.signIn(email: 'a@b.co', password: 'x');
-      expect(s.appRole, AppRole.pelanggan);
+      expect(s.isPelanggan, isTrue);
       expect(s.isMitra, isFalse);
     });
 
-    test('akun selain mitra/pelanggan ditolak, sesi tidak disimpan', () async {
+    test('akun mitra saja ditolak, sesi tidak disimpan', () async {
+      // Dikenali dari ID 21 walau namanya lain.
+      for (final role in ['Mitra', 'Partner']) {
+        final auth = _service(
+          (_) async => _json(200, _signInBody(roleId: 21, role: role)),
+        );
+        await expectLater(
+          auth.signIn(email: 'a@b.co', password: 'x'),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.message,
+              'message',
+              contains('terdaftar sebagai mitra'),
+            ),
+          ),
+        );
+        expect(auth.session, isNull);
+      }
+    });
+
+    test('akun mitra sekaligus pelanggan diterima', () async {
+      final auth = _service(
+        (_) async => _json(200, {
+          ..._signInBody(),
+          'roles': [
+            {'id_user_role': 21, 'user_role': 'Mitra'},
+            {'id_user_role': 20, 'user_role': 'Pelanggan'},
+          ],
+        }),
+      );
+      await auth.signIn(email: 'a@b.co', password: 'x');
+      expect(auth.session, isNotNull);
+    });
+
+    test('akun selain pelanggan ditolak, sesi tidak disimpan', () async {
       final auth = _service(
         (_) async => _json(200, _signInBody(roleId: 1, role: 'Admin')),
       );
@@ -91,7 +116,7 @@ void main() {
           isA<AuthException>().having(
             (e) => e.message,
             'message',
-            contains('bukan akun mitra atau pelanggan'),
+            contains('bukan akun pelanggan'),
           ),
         ),
       );
@@ -109,39 +134,15 @@ void main() {
         return _json(201, {});
       });
       await auth.signUp(
-        role: AppRole.pelanggan,
         fullName: 'Budi Santoso',
         email: 'budi@example.com',
         password: 'password123',
       );
-      expect(body['id_user_role'], 20);
-    });
-
-    test('peran mitra dikenali dari ID 21 walau namanya lain', () async {
-      final auth = _service(
-        (_) async => _json(200, _signInBody(roleId: 21, role: 'Partner')),
-      );
-      final s = await auth.signIn(email: 'a@b.co', password: 'x');
-      expect(s.isMitra, isTrue);
-    });
-
-    test('signup selalu mengirim peran mitra (21)', () async {
-      late Map<String, dynamic> body;
-      final auth = _service((req) async {
-        body = jsonDecode(req.body) as Map<String, dynamic>;
-        return _json(201, {'message': 'user created'});
-      });
-      await auth.signUp(
-        role: AppRole.mitra,
-        fullName: 'Siti',
-        email: 'siti@x.com',
-        password: 'password123',
-      );
       expect(body, {
-        'email': 'siti@x.com',
-        'full_name': 'Siti',
+        'email': 'budi@example.com',
+        'full_name': 'Budi Santoso',
         'master_password': 'password123',
-        'id_user_role': 21,
+        'id_user_role': 20,
       });
     });
 
@@ -149,7 +150,6 @@ void main() {
       final auth = _service((_) async => _json(409, {}));
       expect(
         () => auth.signUp(
-          role: AppRole.mitra,
           fullName: 'B',
           email: 'b@x.com',
           password: 'p',
@@ -190,7 +190,6 @@ void main() {
         ),
       );
       await auth.signUp(
-        role: AppRole.mitra,
         fullName: 'A',
         email: 'a@b.co',
         password: 'p',
@@ -284,20 +283,10 @@ void main() {
     });
   });
 
-  group('mitra', () {
-    Future<(AuthService, MitraService)> setup(
-      Future<http.Response> Function(http.Request req) handler,
-    ) async {
+  group('user', () {
+    test('id user diambil dari email yang sama persis', () async {
       final auth = _service((req) async {
         if (req.url.path.endsWith('/signin')) return _json(200, _signInBody());
-        return handler(req);
-      });
-      await auth.signIn(email: 'siti@example.com', password: 'x');
-      return (auth, MitraService(auth: auth));
-    }
-
-    test('id user diambil dari email yang sama persis', () async {
-      final (auth, _) = await setup((req) async {
         expect(req.url.queryParameters['Search'], 'siti@example.com');
         return _json(200, {
           'data': [
@@ -307,130 +296,8 @@ void main() {
           ],
         });
       });
+      await auth.signIn(email: 'siti@example.com', password: 'x');
       expect(await UserService(auth: auth).findUserId('siti@example.com'), 12);
-    });
-
-    test('cek data: 404 -> belum ada, id_user tersimpan', () async {
-      final (auth, mitra) = await setup((req) async {
-        if (req.url.path == '/api/v1/users') {
-          return _json(200, [
-            {'id': 12, 'email': 'siti@example.com'},
-          ]);
-        }
-        expect(req.url.path, '/api/v1/mitra/get-by-user-id');
-        expect(req.url.queryParameters['id_user'], '12');
-        return _json(404, {'message': 'data mitra tidak ditemukan'});
-      });
-      final r = await mitra.check();
-      expect(r.idUser, 12);
-      expect(r.mitra, isNull);
-      expect(auth.session?.idUser, 12);
-    });
-
-    test('cek data: 200 -> data mitra & id mitra tersimpan', () async {
-      final (auth, mitra) = await setup((req) async {
-        if (req.url.path == '/api/v1/users') {
-          return _json(200, [
-            {'id': 12, 'email': 'siti@example.com'},
-          ]);
-        }
-        return _json(200, _mitraJson());
-      });
-      final r = await mitra.check();
-      expect(r.mitra?.kodeMitra, 'MTR00007');
-      expect(r.mitra?.isPending, isTrue);
-      expect(auth.session?.idMitra, 7);
-    });
-
-    test('lengkapi data 409 no HP -> error di kolom no HP', () async {
-      final (_, mitra) = await setup(
-        (_) async => _json(409, {'message': 'no_hp already exists'}),
-      );
-      await expectLater(
-        mitra.create(
-          idUser: 12,
-          namaLengkap: 'Siti',
-          email: 'siti@example.com',
-          noHp: '081234567890',
-          jenisKelamin: 'P',
-        ),
-        throwsA(
-          isA<ProfileConflictException>().having((e) => e.fields, 'fields', {
-            ProfileField.noHp,
-          }),
-        ),
-      );
-    });
-
-    test('lengkapi data 201 mengirim body sesuai dokumentasi', () async {
-      late Map<String, dynamic> body;
-      final (_, mitra) = await setup((req) async {
-        body = jsonDecode(req.body) as Map<String, dynamic>;
-        return _json(201, _mitraJson());
-      });
-      await mitra.create(
-        idUser: 12,
-        namaLengkap: ' Siti Aminah ',
-        email: 'siti@example.com',
-        noHp: '081234567890',
-        jenisKelamin: 'P',
-        bio: '',
-        alamatDomisili: 'Jl. Melati No. 1',
-      );
-      expect(body, {
-        'id_user': 12,
-        'nama_lengkap': 'Siti Aminah',
-        'email': 'siti@example.com',
-        'no_hp': '081234567890',
-        'jenis_kelamin': 'P',
-        'alamat_domisili': 'Jl. Melati No. 1',
-      });
-    });
-
-    test('update lokasi: PUT dengan body lengkap', () async {
-      late http.Request sent;
-      final (_, mitra) = await setup((req) async {
-        sent = req;
-        return _json(200, {
-          ..._mitraJson(),
-          'latitude': '-6.200000',
-          'longitude': '106.816666',
-        });
-      });
-      final m = await mitra.updateLocation(
-        idUser: 12,
-        latitude: '-6.200000',
-        longitude: '106.816666',
-        alamatDomisili: 'Jl. Melati No. 1',
-      );
-      expect(sent.method, 'PUT');
-      expect(sent.url.path, '/api/v1/mitra/update-lat-long');
-      expect(jsonDecode(sent.body), {
-        'id_user': 12,
-        'latitude': '-6.200000',
-        'longitude': '106.816666',
-        'alamat_domisili': 'Jl. Melati No. 1',
-      });
-      expect(m?.hasLocation, isTrue);
-    });
-
-    test('update lokasi 404 -> pesan data mitra belum ada', () async {
-      final (_, mitra) = await setup((_) async => _json(404, {}));
-      expect(
-        () => mitra.updateLocation(
-          idUser: 12,
-          latitude: '0',
-          longitude: '0',
-          alamatDomisili: 'x',
-        ),
-        throwsA(
-          isA<AuthException>().having(
-            (e) => e.message,
-            'message',
-            contains('belum ada'),
-          ),
-        ),
-      );
     });
   });
 
@@ -455,7 +322,7 @@ void main() {
         return handler(req);
       });
       await auth.signIn(email: 'budi@example.com', password: 'x');
-      return (auth, CustomerService(auth: auth));
+      return (auth, CustomerService(auth: auth, useDummyMitra: false));
     }
 
     test('cek data: 404 -> belum ada', () async {
@@ -600,6 +467,21 @@ void main() {
           ),
         );
       }
+    });
+
+    test('mitra dummy: ada laki-laki & perempuan, tanpa ke server', () async {
+      final service = CustomerService(
+        auth: _service((_) async => fail('tidak boleh memanggil server')),
+        useDummyMitra: true,
+      );
+      final first = await service.listMitra(limit: 5);
+      final rest = await service.listMitra(limit: 5, offset: 5);
+      expect(first.hasMore, isTrue);
+      expect(rest.hasMore, isFalse);
+      final all = [...first.items, ...rest.items];
+      expect(all.where((m) => m.jenisKelamin == 'P'), hasLength(4));
+      expect(all.where((m) => m.jenisKelamin == 'L'), hasLength(4));
+      expect(all.map((m) => m.id).toSet(), hasLength(8));
     });
 
     test('daftar mitra memakai Limit & Offset', () async {

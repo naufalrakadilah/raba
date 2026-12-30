@@ -5,7 +5,7 @@ import '../theme/app_theme.dart';
 import 'login_screen.dart';
 import 'profile_gate_screen.dart';
 
-/// Splash: token tersimpan & valid (`/auth/check`)? -> Cek Data Mitra,
+/// Splash: token tersimpan & valid (`/auth/check`)? -> Cek Data Pelanggan,
 /// selain itu -> Login.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -28,14 +28,14 @@ class _SplashScreenState extends State<SplashScreen> {
     final auth = AuthService.instance;
     try {
       final session = await auth.restoreSession();
-      final role = session?.appRole;
-      final valid = role != null && await auth.checkToken();
+      final valid =
+          (session?.isPelanggan ?? false) && await auth.checkToken();
       if (!valid) await auth.signOut();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) =>
-              valid ? ProfileGateScreen(role: role) : const LoginScreen(),
+              valid ? const ProfileGateScreen() : const LoginScreen(),
         ),
       );
     } on AuthException catch (e) {

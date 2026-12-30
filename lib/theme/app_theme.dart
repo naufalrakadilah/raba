@@ -34,6 +34,22 @@ class AppColors {
 }
 
 class AppTheme {
+  /// Inter dengan ketebalan asli. `fontFamily` tema hanya memuat Inter
+  /// regular, jadi `TextStyle(fontWeight: ...)` biasa tidak benar-benar tebal.
+  static TextStyle inter(
+    double size,
+    FontWeight weight, {
+    Color color = AppColors.ink,
+    double? height,
+    double? letterSpacing,
+  }) => GoogleFonts.inter(
+    fontSize: size,
+    fontWeight: weight,
+    color: color,
+    height: height,
+    letterSpacing: letterSpacing,
+  );
+
   static ThemeData get light {
     return ThemeData(
       useMaterial3: true,

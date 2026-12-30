@@ -2,19 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/customer_service.dart';
-import '../services/mitra_service.dart';
 import '../theme/app_theme.dart';
 import 'complete_profile_screen.dart';
 import 'customer/customer_home_screen.dart';
 import 'login_screen.dart';
-import 'therapist/therapist_home_screen.dart';
 
-/// Cek Data Mitra / Cek Data Pelanggan: data ada -> halaman utama, belum
+/// Cek Data Pelanggan: data ada -> halaman utama, belum
 /// ada (404) -> Lengkapi Data. 401 ditangani AuthService (refresh / login).
 class ProfileGateScreen extends StatefulWidget {
-  const ProfileGateScreen({super.key, required this.role});
-
-  final AppRole role;
+  const ProfileGateScreen({super.key});
 
   @override
   State<ProfileGateScreen> createState() => _ProfileGateScreenState();
@@ -30,18 +26,10 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
   }
 
   Future<Widget> _resolve() async {
-    switch (widget.role) {
-      case AppRole.mitra:
-        final r = await MitraService.instance.check();
-        return r.mitra == null
-            ? completeMitraScreen(r.idUser)
-            : TherapistHomeScreen(mitra: r.mitra!);
-      case AppRole.pelanggan:
-        final r = await CustomerService.instance.check();
-        return r.customer == null
-            ? completeCustomerScreen(r.idUser)
-            : CustomerHomeScreen(customer: r.customer!);
-    }
+    final r = await CustomerService.instance.check();
+    return r.customer == null
+        ? completeCustomerScreen(r.idUser)
+        : CustomerHomeScreen(customer: r.customer!);
   }
 
   Future<void> _check() async {
@@ -63,7 +51,6 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final label = widget.role == AppRole.mitra ? 'mitra' : 'pelanggan';
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -76,7 +63,7 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
                       const CircularProgressIndicator(color: AppColors.primary),
                       const SizedBox(height: 20),
                       Text(
-                        'Memeriksa data $label…',
+                        'Memeriksa data pelanggan…',
                         style: const TextStyle(
                           fontSize: 17,
                           color: AppColors.textMuted,
@@ -120,27 +107,6 @@ class _ProfileGateScreenState extends State<ProfileGateScreen> {
     );
   }
 }
-
-/// Lengkapi Data Mitra (Modul 1 Tugas 4).
-Widget completeMitraScreen(int idUser) => CompleteProfileScreen(
-  title: 'Lengkapi data mitra',
-  subtitle:
-      'Data ini akan diverifikasi oleh admin sebelum Anda menerima pesanan.',
-  bioHint: 'Ceritakan singkat tentang diri dan keahlian Anda',
-  addressHint: 'Alamat tempat tinggal',
-  onSubmit: (input) async {
-    final mitra = await MitraService.instance.create(
-      idUser: idUser,
-      namaLengkap: input.namaLengkap,
-      email: input.email,
-      noHp: input.noHp,
-      jenisKelamin: input.jenisKelamin,
-      bio: input.bio,
-      alamatDomisili: input.alamatDomisili,
-    );
-    return TherapistHomeScreen(mitra: mitra);
-  },
-);
 
 /// Lengkapi Data Pelanggan (Modul 2 Tugas 4).
 Widget completeCustomerScreen(int idUser) => CompleteProfileScreen(

@@ -19,5 +19,12 @@ class ApiConfig {
     defaultValue: 21,
   );
 
+  /// Daftar mitra memakai data contoh, bukan server. Matikan sebelum rilis:
+  ///   flutter run --dart-define=USE_DUMMY_MITRA=false
+  static const useDummyMitra = bool.fromEnvironment(
+    'USE_DUMMY_MITRA',
+    defaultValue: true,
+  );
+
   static const timeout = Duration(seconds: 15);
 }

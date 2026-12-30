@@ -7,10 +7,7 @@ import '../widgets/auth_widgets.dart';
 import 'login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key, this.role = AppRole.pelanggan});
-
-  /// Peran yang didaftarkan; id_user_role dikirim otomatis dari sini.
-  final AppRole role;
+  const RegisterScreen({super.key});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -34,8 +31,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  String get _title =>
-      widget.role == AppRole.mitra ? 'Daftar mitra Raba' : 'Daftar akun Raba';
+  static const _title = 'Daftar akun Raba';
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
@@ -51,7 +47,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _loading = true);
     try {
       await AuthService.instance.signUp(
-        role: widget.role,
         fullName: _name.text,
         email: _email.text,
         password: _password.text,
@@ -115,10 +110,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    widget.role == AppRole.mitra
-                        ? 'Bergabung sebagai terapis mitra Raba.'
-                        : 'Buat akun untuk memesan layanan pijat yang nyaman '
-                              'dan tepercaya.',
+                    'Buat akun untuk memesan layanan pijat yang nyaman '
+                    'dan tepercaya.',
                     style: const TextStyle(
                       fontSize: 18,
                       height: 1.5,

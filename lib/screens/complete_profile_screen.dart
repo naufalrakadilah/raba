@@ -7,7 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 import 'login_screen.dart';
 
-/// Isian form Lengkapi Data (sama untuk mitra dan pelanggan).
+/// Isian form Lengkapi Data.
 typedef ProfileInput = ({
   String namaLengkap,
   String email,
@@ -17,7 +17,7 @@ typedef ProfileInput = ({
   String alamatDomisili,
 });
 
-/// Lengkapi Data Mitra (Modul 1 Tugas 4) / Pelanggan (Modul 2 Tugas 4).
+/// Lengkapi Data Pelanggan (Modul 2 Tugas 4).
 /// Tidak bisa kembali ke halaman utama sebelum data tersimpan.
 class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({
